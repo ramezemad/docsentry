@@ -62,6 +62,8 @@ const GUARD_LABELS: Record<string, string> = {
   markdown_image_removed: "An image in the answer was removed.",
   unsourced_link_removed: "A link that doesn't appear in your documents was removed from the answer.",
   model_refusal: "The model declined to answer.",
+  unverified_citation_removed: "A citation whose quote wasn't found in the source was removed.",
+  unstructured_answer: "The model didn't return citations for this answer.",
 };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {

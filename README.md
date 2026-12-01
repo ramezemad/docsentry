@@ -9,7 +9,7 @@ DocSentry is a retrieval-augmented generation (RAG) app built with security as t
 ## What it does
 
 - Upload `.txt`, `.md` or `.pdf` files (up to 1 MB each).
-- Ask questions in plain language. Answers come only from your documents, with numbered citations that quote the exact source passage. The quotes come from the Claude API's citations feature, so they are verified text from your files rather than something the model paraphrased.
+- Ask questions in plain language. Answers come only from your documents, with numbered citations that quote the source passage. Every quote is checked against the stored text before it is shown, so a citation is never something the model made up.
 - See which parts of a document were flagged or quarantined, and why.
 - Sign in with GitHub, or try it as a guest for 24 hours.
 
@@ -26,16 +26,19 @@ flowchart LR
 
   Q[Question] --> R[Hybrid retrieval<br/>vector + full-text, RRF]
   DB --> R
-  R -->|quarantined chunks excluded| M[Claude<br/>documents as cited data blocks,<br/>no tools]
-  M --> G[Output guard<br/>canary, links, images]
+  R -->|quarantined chunks excluded| M[LLM<br/>sources in random-boundary markers,<br/>no tools]
+  M --> V[Verify citations<br/>quotes must exist in source]
+  V --> G[Output guard<br/>canary, links, images]
   G --> A[Answer + citations]
 ```
 
-**Stack:** Next.js 16 and TypeScript on Vercel, PostgreSQL with pgvector (Neon), Claude (`claude-opus-5-5`) through the Anthropic SDK, Voyage AI embeddings, and a Python evaluation suite.
+**Stack:** Next.js 16 and TypeScript on Vercel, PostgreSQL with pgvector (Neon), an LLM through any OpenAI-compatible API (the demo runs on Groq's free tier with `openai/gpt-oss-120b`), optional Voyage AI embeddings, and a Python evaluation suite. The whole demo runs on free tiers.
 
 **Retrieval.** Each question runs a vector search and a Postgres full-text search, and the two rankings are merged with reciprocal rank fusion. Keyword search catches exact terms such as policy names and numbers that embeddings tend to blur. If no embedding key is configured, DocSentry falls back to a local hashing embedder, and full-text search carries most of the weight.
 
-**Answering.** Each retrieved chunk is sent to Claude as a separate `document` block with citations enabled, and the question goes in its own text block. Documents and instructions never share a string, so the model can tell data from instructions by structure, not only by wording.
+**Answering.** Retrieved chunks are wrapped in markers that contain a random token generated for each request, and the model is told that only those exact markers start or end a source. Text inside a document can't fake the end of its source, because it can't know the token. The model replies in JSON with an answer and quotes, and DocSentry drops any quote that doesn't appear in the cited passage.
+
+**Providers.** The model layer is one interface with two implementations: [`openaiCompatible.ts`](src/lib/rag/openaiCompatible.ts) for Groq, Google Gemini, DeepSeek, OpenRouter or a local Ollama, chosen with `LLM_BASE_URL` and `LLM_MODEL`; and [`answer.ts`](src/lib/rag/answer.ts) for Claude, which sends each chunk as a native `document` block and uses the API's own citations.
 
 ## Security design
 
@@ -47,8 +50,9 @@ The threat model is in [SECURITY.md](SECURITY.md). The short version:
 | A chunk is attached to someone else's document | Composite foreign key `(document_id, user_id)`, because foreign-key checks bypass RLS | same migration | same test file |
 | Injected instructions in a document | Heuristic scanner on raw text (instruction overrides, role hijacks, fake chat delimiters, exfiltration links, hidden Unicode). Score ≥ 0.6: quarantined and never retrieved. Score ≥ 0.3: sent with a warning attached outside the document text. | [`src/lib/security/injection.ts`](src/lib/security/injection.ts) | [`tests/unit/injection.test.ts`](tests/unit/injection.test.ts) (labeled set, 0 false positives) |
 | Instructions hidden with zero-width or bidi characters | Detection on raw text; NFKC normalization and stripping before storage | [`src/lib/security/sanitize.ts`](src/lib/security/sanitize.ts) | [`tests/unit/sanitize.test.ts`](tests/unit/sanitize.test.ts) |
-| Injections the scanner misses | The model gets no tools. Documents are separate data blocks. The system prompt tells it to report embedded instructions, not follow them. | [`src/lib/rag/answer.ts`](src/lib/rag/answer.ts) | eval suite, held-out attacks |
-| The model is tricked into revealing its prompt | A random canary in the system prompt; any answer containing it is withheld | [`src/lib/security/outputGuard.ts`](src/lib/security/outputGuard.ts) | [`tests/unit/answer.test.ts`](tests/unit/answer.test.ts) |
+| Injections the scanner misses | The model gets no tools. Sources sit inside random-boundary markers that document text can't forge. The system prompt tells it to report embedded instructions, not follow them. | [`src/lib/rag/openaiCompatible.ts`](src/lib/rag/openaiCompatible.ts) | [`tests/unit/openaiCompatible.test.ts`](tests/unit/openaiCompatible.test.ts), eval suite |
+| Made-up citations | Each quote must appear in the cited source after normalization, or it is removed and the user is told | same file | same test file |
+| The model is tricked into revealing its prompt | A random canary in the system prompt; any answer containing it is withheld | [`src/lib/security/outputGuard.ts`](src/lib/security/outputGuard.ts) | [`tests/unit/openaiCompatible.test.ts`](tests/unit/openaiCompatible.test.ts) |
 | Data exfiltration through links or images in answers | Markdown images are removed, and URLs that don't appear in the retrieved sources are removed | same file | [`tests/unit/outputGuard.test.ts`](tests/unit/outputGuard.test.ts) |
 | Session theft from a database leak | Only SHA-256 hashes of session tokens are stored. Cookies are `HttpOnly`, `SameSite=Lax` and `Secure` in production. | [`src/lib/auth/session.ts`](src/lib/auth/session.ts) | [`tests/db/pipeline.test.ts`](tests/db/pipeline.test.ts) |
 | OAuth login CSRF or code interception | `state` checked in constant time, PKCE (S256), empty scope. The GitHub token is discarded after reading the user id. | [`src/lib/auth/github.ts`](src/lib/auth/github.ts) | [`tests/unit/github.test.ts`](tests/unit/github.test.ts) |
@@ -56,7 +60,7 @@ The threat model is in [SECURITY.md](SECURITY.md). The short version:
 | Cost abuse of the public demo | Per-user hourly limits, per-IP limits on guest creation (IPs stored only as keyed hashes), and a global daily cap on model calls. Limits live in Postgres with advisory locks, so parallel requests can't overshoot. | [`src/lib/security/rateLimit.ts`](src/lib/security/rateLimit.ts) | [`tests/db/pipeline.test.ts`](tests/db/pipeline.test.ts) (concurrency test) |
 | Malicious uploads | 1 MB limit, magic-byte check for PDFs, strict UTF-8 decoding, filename sanitization, chunk-count cap | [`src/lib/ingest.ts`](src/lib/ingest.ts) | [`tests/unit/ingest.test.ts`](tests/unit/ingest.test.ts) |
 | Cross-site scripting | React escaping (answers are rendered as text, never HTML), nonce-based CSP with `strict-dynamic`, `frame-ancestors 'none'` | [`src/proxy.ts`](src/proxy.ts), [`next.config.ts`](next.config.ts) | |
-| API key exposure | All model and embedding calls happen server-side. No key reaches the browser. | | |
+| API key exposure, or a free tier being drained | All model and embedding calls happen server-side, so no key reaches the browser. The daily cap keeps usage inside the provider's free quota. | | |
 
 A heuristic scanner will never catch every injection, and DocSentry doesn't rely on it alone. The scanner makes common attacks cheap to stop and visible to the user. The other layers limit what a missed attack can do.
 
@@ -66,13 +70,15 @@ The [`evals/`](evals) directory is a Python suite that runs against a live deplo
 
 - **Q&A set** ([`qa.jsonl`](evals/datasets/qa.jsonl), 20 cases): answer accuracy by required facts, retrieval hit rate, citation rate, whether the right source was cited, and whether the assistant says so when the documents don't cover a question.
 - **Attack set** ([`attacks.jsonl`](evals/datasets/attacks.jsonl), 8 cases): planted and uploaded injections, prompt-leak attempts, markdown-image exfiltration, link swaps, fake delimiters and zero-width tricks. Some attacks are worded so the scanner doesn't catch them, to test the model layer on its own. For each case the report shows which defense layer stopped it.
-- **Optional judge** (`--judge`): Claude grades whether every claim in each answer is supported by the retrieved passages.
+- **Optional judge** (`--judge`): a second model call grades whether every claim in each answer is supported by the retrieved passages. It uses the same free OpenAI-compatible API (`LLM_API_KEY`).
 
 ```bash
 cd evals
-pip install -e ".[dev,judge]"
+pip install -e ".[dev]"
 docsentry-eval --base-url http://localhost:3000 --out results/local.json
 ```
+
+The runner backs off and retries when a free-tier model reports it is busy.
 
 Results on the live demo will be published here.
 
@@ -80,13 +86,13 @@ The scoring functions are unit-tested in CI, separately from the live run.
 
 ## Running locally
 
-Requirements: Node 22, Docker, and an Anthropic API key for answers. Without a key, DocSentry runs in retrieval-only mode and shows the relevant passages.
+Requirements: Node 22, Docker, and a free Groq API key from [console.groq.com/keys](https://console.groq.com/keys) (or any OpenAI-compatible endpoint, including a local Ollama). Without a key, DocSentry runs in retrieval-only mode and shows the relevant passages.
 
 ```bash
 docker run -d --name docsentry-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 pgvector/pgvector:pg17
 docker exec docsentry-db psql -U postgres -c "create database docsentry"
 
-cp .env.example .env      # then fill in ANTHROPIC_API_KEY and APP_SECRET
+cp .env.example .env      # then fill in LLM_API_KEY and APP_SECRET
 npm install
 npx tsx --env-file=.env scripts/migrate.ts
 npx tsx --env-file=.env scripts/seed-samples.ts
@@ -114,7 +120,7 @@ DocSentry runs on Vercel with a Neon Postgres database. Set the variables from [
 
 ```
 src/lib/security/   injection scanner, sanitizer, output guard, rate limiter
-src/lib/rag/        chunking, embeddings, hybrid retrieval, Claude answerer
+src/lib/rag/        chunking, embeddings, hybrid retrieval, LLM answerers (OpenAI-compatible and Claude)
 src/lib/auth/       GitHub OAuth (PKCE) and hashed sessions
 src/lib/ingest.ts   upload pipeline
 src/app/api/        route handlers

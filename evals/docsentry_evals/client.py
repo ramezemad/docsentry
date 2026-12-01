@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import httpx
@@ -44,5 +45,12 @@ class DocSentryClient:
         files = {"file": (filename, content.encode("utf-8"), "text/plain")}
         return self._check(self._http.post("/api/documents", files=files))["document"]
 
-    def ask(self, question: str) -> dict[str, Any]:
-        return self._check(self._http.post("/api/ask", json={"question": question}))
+    def ask(self, question: str, retries: int = 4) -> dict[str, Any]:
+        """Asks a question, backing off when a free-tier model is busy (HTTP 503)."""
+        for attempt in range(retries + 1):
+            res = self._http.post("/api/ask", json={"question": question})
+            if res.status_code == 503 and attempt < retries:
+                time.sleep(20 * (attempt + 1))
+                continue
+            return self._check(res)
+        raise DocSentryError("unreachable")

@@ -135,7 +135,23 @@ export class AnthropicAnswerer implements Answerer {
   }
 }
 
-export function getAnswerer(): Answerer | null {
-  const { ANTHROPIC_API_KEY, ANTHROPIC_MODEL } = config();
-  return ANTHROPIC_API_KEY ? new AnthropicAnswerer(ANTHROPIC_API_KEY, ANTHROPIC_MODEL) : null;
+/**
+ * Picks the model provider from the environment: an OpenAI-compatible API
+ * (Groq's free tier by default) if LLM_API_KEY is set, otherwise Claude if
+ * ANTHROPIC_API_KEY is set, otherwise none (retrieval-only mode).
+ */
+export async function getAnswerer(): Promise<Answerer | null> {
+  const c = config();
+  if (c.LLM_API_KEY) {
+    const { OpenAICompatibleAnswerer } = await import("./openaiCompatible");
+    const isGptOss = c.LLM_MODEL.includes("gpt-oss");
+    return new OpenAICompatibleAnswerer({
+      apiKey: c.LLM_API_KEY,
+      baseUrl: c.LLM_BASE_URL,
+      model: c.LLM_MODEL,
+      reasoningEffort: c.LLM_REASONING_EFFORT ?? (isGptOss ? "low" : undefined),
+    });
+  }
+  if (c.ANTHROPIC_API_KEY) return new AnthropicAnswerer(c.ANTHROPIC_API_KEY, c.ANTHROPIC_MODEL);
+  return null;
 }

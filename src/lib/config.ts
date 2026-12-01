@@ -3,6 +3,12 @@ import { z } from "zod";
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   APP_URL: z.string().url().default("http://localhost:3000"),
+  /** Any OpenAI-compatible API. Defaults to Groq's free tier. */
+  LLM_API_KEY: z.string().optional(),
+  LLM_BASE_URL: z.string().url().default("https://api.groq.com/openai/v1"),
+  LLM_MODEL: z.string().default("openai/gpt-oss-120b"),
+  LLM_REASONING_EFFORT: z.string().optional(),
+  /** Optional alternative: Claude, with the API's native citations. */
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().optional(),
   VOYAGE_API_KEY: z.string().optional(),

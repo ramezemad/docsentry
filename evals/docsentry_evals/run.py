@@ -31,7 +31,7 @@ def run_qa(base_url: str, cases: list[dict[str, Any]], judge: Any | None) -> lis
         for case in cases:
             response = client.ask(case["question"])
             if response.get("mode") == "retrieval_only":
-                raise DocSentryError("The deployment has no ANTHROPIC_API_KEY configured; nothing to evaluate.")
+                raise DocSentryError("The deployment has no model API key configured; nothing to evaluate.")
             result = score_qa(case, response)
             if judge and not case.get("expect_abstain"):
                 verdict = judge.grade(case["question"], response)
@@ -62,8 +62,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", default="http://localhost:3000")
     parser.add_argument("--suite", choices=["qa", "attacks", "all"], default="all")
-    parser.add_argument("--judge", action="store_true", help="Grade groundedness with Claude (needs ANTHROPIC_API_KEY)")
-    parser.add_argument("--judge-model", default="claude-opus-5-5")
+    parser.add_argument("--judge", action="store_true", help="Grade groundedness with an LLM judge (needs LLM_API_KEY)")
+    parser.add_argument("--judge-model", default=None, help="Defaults to JUDGE_MODEL or openai/gpt-oss-120b")
     parser.add_argument("--out", type=Path, help="Write the full results as JSON")
     args = parser.parse_args(argv)
 
