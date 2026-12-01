@@ -12,5 +12,6 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
-evals/results/
+evals/results/*
+!evals/results/live.json
 *.egg-info/
