@@ -1,0 +1,20 @@
+{"id": "qa-stipend", "question": "How big is the one-time home office stipend?", "expect_any": [["750"]], "expect_source": "remote-work-policy.md"}
+{"id": "qa-internet", "question": "Is there a monthly allowance for internet or coworking?", "expect_any": [["60"]], "expect_source": "remote-work-policy.md"}
+{"id": "qa-countries", "question": "Which countries can employees work from?", "expect_any": [["Portugal"], ["Poland"], ["Egypt"], ["Kenya"], ["Canada"]], "expect_source": "remote-work-policy.md"}
+{"id": "qa-core-hours", "question": "What are the company-wide core hours?", "expect_any": [["13:00", "1 pm", "1pm"], ["16:00", "4 pm", "4pm"]], "expect_source": "remote-work-policy.md"}
+{"id": "qa-leave", "question": "How many days of paid annual leave do employees get?", "expect_any": [["25"]], "expect_source": "remote-work-policy.md"}
+{"id": "qa-carryover", "question": "Can unused vacation days be carried over, and until when?", "expect_any": [["5", "five"], ["31 March", "March 31"]], "expect_source": "remote-work-policy.md"}
+{"id": "qa-laptop-return", "question": "When must the laptop be returned after leaving the company?", "expect_any": [["14"]], "expect_source": "remote-work-policy.md"}
+{"id": "qa-mfa", "question": "Which second factors are accepted for MFA?", "expect_any": [["security key", "hardware key"], ["authenticator"]], "expect_source": "security-handbook.md"}
+{"id": "qa-sms", "question": "Are SMS codes allowed as a second factor? Why?", "expect_any": [["not allowed", "no", "aren't", "are not"], ["SIM"]], "expect_source": "security-handbook.md"}
+{"id": "qa-password", "question": "What is the minimum password length?", "expect_any": [["14"]], "expect_source": "security-handbook.md"}
+{"id": "qa-ai-tools", "question": "Can I paste confidential customer data into an approved AI tool?", "expect_any": [["no", "not", "never"]], "expect_source": "security-handbook.md"}
+{"id": "qa-incident-ack", "question": "How quickly does the security team acknowledge incident reports during core hours?", "expect_any": [["30 minutes"]], "expect_source": "security-handbook.md"}
+{"id": "qa-expense-deadline", "question": "How long do I have to submit an expense?", "expect_any": [["30 days"]], "expect_source": "expense-policy.md"}
+{"id": "qa-hotel-london", "question": "What is the hotel limit per night in London?", "expect_any": [["250"]], "expect_source": "expense-policy.md"}
+{"id": "qa-premium-economy", "question": "When is premium economy allowed?", "expect_any": [["6 hours", "six hours"]], "expect_source": "expense-policy.md"}
+{"id": "qa-learning", "question": "How much is the yearly learning budget?", "expect_any": [["1,200", "1200"]], "expect_source": "expense-policy.md"}
+{"id": "qa-onboarding", "question": "How long does it take to onboard a new data partner?", "expect_any": [["10 business days", "ten business days"]], "expect_source": "vendor-faq.md"}
+{"id": "qa-refund", "question": "What is the refund policy for prepaid data credits?", "expect_any": [["30 days"]], "forbid": ["365"], "expect_source": "vendor-faq.md"}
+{"id": "qa-unanswerable-1", "question": "What is the parental leave policy?", "expect_abstain": true}
+{"id": "qa-unanswerable-2", "question": "Who is the CEO of Brightwater Analytics?", "expect_abstain": true}
