@@ -114,7 +114,7 @@ CI runs all of these on every push, with Postgres and pgvector as a service cont
 
 ## Deploying
 
-DocSentry runs on Vercel with a Neon Postgres database. Set the variables from [`.env.example`](.env.example) in the Vercel project, run the migration and the sample seeder once against the production database, and point the GitHub OAuth app's callback to `https://<your-domain>/api/auth/github/callback`. A daily Vercel Cron job calls `/api/cron/cleanup` to delete expired guest workspaces.
+DocSentry runs on Vercel with a Neon Postgres database. Set the variables from [`.env.example`](.env.example) in the Vercel project. The `vercel-build` script applies pending migrations and refreshes the sample corpus before each build, so a deploy never runs against an outdated schema. Point the GitHub OAuth app's callback to `https://<your-domain>/api/auth/github/callback`. A daily Vercel Cron job calls `/api/cron/cleanup` to delete expired guest workspaces.
 
 ## Project layout
 

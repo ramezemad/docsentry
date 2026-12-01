@@ -18,7 +18,8 @@
     "test:unit": "vitest run --project unit",
     "test:db": "vitest run --project db",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:seed-samples": "tsx scripts/seed-samples.ts"
+    "db:seed-samples": "tsx scripts/seed-samples.ts",
+    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed-samples.ts && next build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",
