@@ -4,6 +4,7 @@ import {
   OpenAICompatibleAnswerer,
   buildUserMessage,
   parseReply,
+  retryAfterMs,
   stripBadMarkers,
   verifyCitations,
 } from "@/lib/rag/openaiCompatible";
@@ -121,5 +122,60 @@ describe("OpenAICompatibleAnswerer", () => {
     const api = fakeApi(() => "", 429);
     await expect(make(api.fetch).answer("q", [REFUND])).rejects.toMatchObject({ status: 429 });
     await expect(make(api.fetch).answer("q", [REFUND])).rejects.toBeInstanceOf(LLMError);
+  });
+
+  it("retries once when the provider asks for a short wait", async () => {
+    let n = 0;
+    const fetch = (async () => {
+      n += 1;
+      if (n === 1) return new Response("{}", { status: 429, headers: { "retry-after": "0" } });
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ answer: "30 days [1]", citations: [] }) } }] });
+    }) as unknown as typeof globalThis.fetch;
+    const r = await make(fetch).answer("q", [REFUND]);
+    expect(n).toBe(2);
+    expect(r.answer).toContain("30 days");
+  });
+
+  it("does not wait when the provider asks for a long wait", async () => {
+    let n = 0;
+    const fetch = (async () => {
+      n += 1;
+      return new Response("{}", { status: 429, headers: { "retry-after": "60" } });
+    }) as unknown as typeof globalThis.fetch;
+    await expect(make(fetch).answer("q", [REFUND])).rejects.toMatchObject({ status: 429 });
+    expect(n).toBe(1);
+  });
+
+  it("parses Retry-After seconds", () => {
+    expect(retryAfterMs("2")).toBe(2000);
+    expect(retryAfterMs("0.5")).toBe(500);
+    expect(retryAfterMs(null)).toBeNull();
+    expect(retryAfterMs("Wed, 21 Oct 2026 07:28:00 GMT")).toBeNull();
+  });
+
+  it("asks again without JSON mode when the provider rejects the JSON", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      if (bodies.length === 1) {
+        return Response.json({ error: { code: "json_validate_failed", message: "Failed to generate JSON" } }, { status: 400 });
+      }
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ answer: "30 days [1]", citations: [] }) } }] });
+    }) as unknown as typeof globalThis.fetch;
+    const r = await make(fetch).answer("q", [REFUND]);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]?.response_format).toEqual({ type: "json_object" });
+    expect(bodies[1]?.response_format).toBeUndefined();
+    expect(r.answer).toContain("30 days");
+  });
+
+  it("does not retry other 400 errors", async () => {
+    let n = 0;
+    const fetch = (async () => {
+      n += 1;
+      return Response.json({ error: { code: "model_not_found" } }, { status: 400 });
+    }) as unknown as typeof globalThis.fetch;
+    await expect(make(fetch).answer("q", [REFUND])).rejects.toMatchObject({ status: 400 });
+    expect(n).toBe(1);
   });
 });

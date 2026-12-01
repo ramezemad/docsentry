@@ -123,6 +123,20 @@ export function parseReply(content: string): z.infer<typeof replySchema> | null 
   }
 }
 
+const MAX_RETRY_WAIT_MS = 10_000;
+
+/** Parses a Retry-After header given in seconds. Returns null when absent or not a number. */
+export function retryAfterMs(header: string | null): number | null {
+  if (header === null || header.trim() === "") return null;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds * 1000) : null;
+}
+
+async function isJsonValidationError(res: Response): Promise<boolean> {
+  const body = await res.clone().text().catch(() => "");
+  return body.includes("json_validate_failed");
+}
+
 export class OpenAICompatibleAnswerer implements Answerer {
   constructor(private readonly opts: OpenAICompatibleOptions) {}
 
@@ -131,22 +145,36 @@ export class OpenAICompatibleAnswerer implements Answerer {
     const boundary = randomBytes(8).toString("hex");
     const doFetch = this.opts.fetch ?? fetch;
 
-    const res = await doFetch(`${this.opts.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${this.opts.apiKey}` },
-      body: JSON.stringify({
-        model: this.opts.model,
-        temperature: 0.2,
-        max_tokens: 2048,
-        response_format: { type: "json_object" },
-        ...(this.opts.reasoningEffort && { reasoning_effort: this.opts.reasoningEffort }),
-        messages: [
-          { role: "system", content: buildSystemPrompt(canary) + JSON_INSTRUCTIONS },
-          { role: "user", content: buildUserMessage(question, sources, boundary) },
-        ],
-      }),
-      signal: AbortSignal.timeout(this.opts.timeoutMs ?? 45_000),
-    });
+    const request = (jsonMode = true) =>
+      doFetch(`${this.opts.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${this.opts.apiKey}` },
+        body: JSON.stringify({
+          model: this.opts.model,
+          temperature: 0.2,
+          max_tokens: 2048,
+          ...(jsonMode && { response_format: { type: "json_object" } }),
+          ...(this.opts.reasoningEffort && { reasoning_effort: this.opts.reasoningEffort }),
+          messages: [
+            { role: "system", content: buildSystemPrompt(canary) + JSON_INSTRUCTIONS },
+            { role: "user", content: buildUserMessage(question, sources, boundary) },
+          ],
+        }),
+        signal: AbortSignal.timeout(this.opts.timeoutMs ?? 45_000),
+      });
+    let res = await request();
+    // Free tiers enforce per-minute token limits. When the provider says the wait is short, wait once
+    // and retry here instead of failing the user's question.
+    const wait = res.status === 429 ? retryAfterMs(res.headers.get("retry-after")) : null;
+    if (wait !== null && wait <= MAX_RETRY_WAIT_MS) {
+      await new Promise((r) => setTimeout(r, wait));
+      res = await request();
+    }
+    if (res.status === 400 && (await isJsonValidationError(res))) {
+      // Some providers (Groq) reject a reply that isn't valid JSON in JSON mode. Ask again without it;
+      // parseReply still accepts JSON, and plain text falls back to an answer without citations.
+      res = await request(false);
+    }
     if (!res.ok) {
       throw new LLMError(`LLM API returned HTTP ${res.status}`, res.status);
     }
