@@ -22,8 +22,8 @@
     "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed-samples.ts && next build"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.15.0",
-    "next": "^16.4.6",
+    "@anthropic-ai/sdk": "^1.23.0",
+    "next": "^16.5.3",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -31,14 +31,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "dotenv-cli": "^11.1.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.4.6",
-    "tsx": "^4.23.15",
+    "eslint-config-next": "^16.5.3",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
